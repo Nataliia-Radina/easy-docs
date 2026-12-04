@@ -1,0 +1,31 @@
+{
+  "name": "easy-docs",
+  "version": "0.1.0",
+  "description": "Generates ONBOARDING.md for a repository and measures its quality with evals",
+  "type": "module",
+  "license": "MIT",
+  "bin": {
+    "easy-docs": "./src/cli.ts"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "gen": "tsx src/cli.ts",
+    "repos:fetch": "tsx scripts/fetch-repos.ts",
+    "dataset:check": "tsx scripts/check-dataset.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0",
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "tsx": "^4.23.15",
+    "typescript": "^5",
+    "vitest": "^5.1.2"
+  }
+}

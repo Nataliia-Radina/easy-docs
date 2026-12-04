@@ -1,0 +1,6 @@
+node_modules/
+# Cloned evaluation repositories (see dataset/repos.yaml)
+.repos/
+# Generated docs and run metadata
+runs/
+.env
