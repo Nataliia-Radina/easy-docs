@@ -6,7 +6,9 @@ export const dryRunLLM: LLM = async (req) => ({
   model: req.model,
   inputTokens: 0,
   outputTokens: 0,
-  costUsd: 0,
+  cacheCreationTokens: 0,
+  cacheReadTokens: 0,
   latencyMs: 0,
+  retries: 0,
   stopReason: "dry_run",
 });

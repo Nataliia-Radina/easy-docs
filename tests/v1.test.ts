@@ -19,8 +19,10 @@ describe("v1 generator", () => {
         model: req.model,
         inputTokens: 100,
         outputTokens: 20,
-        costUsd: null,
+        cacheCreationTokens: 0,
+        cacheReadTokens: 0,
         latencyMs: 5,
+        retries: 0,
         stopReason: "end_turn",
       };
     };

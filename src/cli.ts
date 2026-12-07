@@ -6,6 +6,7 @@ import { parseArgs } from "node:util";
 import { getGenerator, GENERATORS } from "./generators/index.ts";
 import { complete, DEFAULT_MODEL } from "./llm/client.ts";
 import { dryRunLLM } from "./llm/dry-run.ts";
+import { totalCostUsd } from "./llm/pricing.ts";
 
 const HELP = `Usage: easy-docs <repo-path> [options]
 
@@ -72,15 +73,18 @@ async function main() {
   const outPath = resolve(values.out ?? join(repoRoot, "ONBOARDING.md"));
   writeFileSync(outPath, markdown);
 
-  const totals = result.calls.reduce(
-    (acc, c) => ({
-      inputTokens: acc.inputTokens + c.inputTokens,
-      outputTokens: acc.outputTokens + c.outputTokens,
-      latencyMs: acc.latencyMs + c.latencyMs,
-      costUsd: acc.costUsd === null || c.costUsd === null ? null : acc.costUsd + c.costUsd,
-    }),
-    { inputTokens: 0, outputTokens: 0, latencyMs: 0, costUsd: 0 as number | null },
-  );
+  // Raw numbers only: cost is derived from tokens (see pricing.ts), not stored.
+  const sum = (key: "inputTokens" | "outputTokens" | "cacheCreationTokens" | "cacheReadTokens" | "latencyMs" | "retries") =>
+    result.calls.reduce((acc, c) => acc + c[key], 0);
+  const totals = {
+    inputTokens: sum("inputTokens"),
+    outputTokens: sum("outputTokens"),
+    cacheCreationTokens: sum("cacheCreationTokens"),
+    cacheReadTokens: sum("cacheReadTokens"),
+    latencyMs: sum("latencyMs"),
+    retries: sum("retries"),
+  };
+  const cost = totalCostUsd(result.calls);
 
   const runDir = resolve(values["runs-dir"], generator.id, basename(repoRoot));
   mkdirSync(runDir, { recursive: true });
@@ -111,8 +115,8 @@ async function main() {
   console.log(
     `Wrote ${outPath}${truncatedWarning}\n` +
       `${totals.inputTokens} in / ${totals.outputTokens} out tokens, ` +
-      `${(totals.latencyMs / 1000).toFixed(1)}s, ` +
-      `cost: ${totals.costUsd === null ? "unknown (add model to src/llm/pricing.ts)" : `$${totals.costUsd.toFixed(4)}`}`,
+      `${(totals.latencyMs / 1000).toFixed(1)}s${totals.retries ? ` (${totals.retries} retries)` : ""}, ` +
+      `cost: ${cost === null ? "unknown (add model to src/llm/pricing.ts)" : `$${cost.toFixed(4)}`}`,
   );
 }
 
