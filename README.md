@@ -20,8 +20,17 @@ pnpm gen path/to/repo --dry-run       # prints the prompt and its size, no API c
 pnpm gen path/to/repo -g v1 -m claude-haiku-5-5
 ```
 
-Each run also saves `runs/<generator>/<repo>/ONBOARDING.md` and `meta.json`
-(tokens, latency, cost) for later comparison.
+Each run is saved to its own folder, never overwritten:
+
+```
+runs/<generator>/<model>/<repo>/<timestamp>/
+  ONBOARDING.md   final document
+  meta.json       tokens, latency, retries, repo commit, prompt hash, context files
+  prompts.json    exactly what the model saw
+  calls/N.md      raw output of every LLM call
+```
+
+Cost is not stored: it is derived from tokens via `src/llm/pricing.ts`.
 
 ## Dataset
 
@@ -38,7 +47,8 @@ pnpm dataset:check    # validate questions, check evidence paths exist
 
 ```
 src/
-  cli.ts               CLI entry
+  cli.ts               CLI entry (thin)
+  runs.ts              one run: generate, measure, save (shared with evals)
   sections.ts          required ONBOARDING.md sections (prompt + evals)
   context/collect.ts   file tree + key files
   generators/          one file per experiment (v1 = baseline)
