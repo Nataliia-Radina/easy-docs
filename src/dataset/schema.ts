@@ -18,8 +18,17 @@ export const QUESTION_CATEGORIES = [
   "run", "test", "build", "setup", "structure", "architecture", "config", "gotcha",
 ] as const;
 
+/**
+ * exact: one right string (a command, a path). Checked by normalized string
+ *        match against answer + acceptable, no LLM judge needed.
+ * free:  needs understanding ("what else does npm test do?"). LLM judge.
+ * Running the judge on exact questions too gives free judge calibration.
+ */
+export const QUESTION_KINDS = ["exact", "free"] as const;
+
 export const QuestionSchema = z.object({
   id: z.string(),
+  kind: z.enum(QUESTION_KINDS),
   category: z.enum(QUESTION_CATEGORIES),
   question: z.string().min(5),
   /** Reference answer, short and checkable: a command, a path, a fact. */
@@ -37,19 +46,67 @@ export const QuestionFileSchema = z.object({
 
 export type Repo = z.infer<typeof RepoSchema>;
 export type Question = z.infer<typeof QuestionSchema>;
-export type QuestionFile = z.infer<typeof QuestionFileSchema>;
 
 export const DATASET_DIR = "dataset";
 export const REPOS_DIR = ".repos";
+
+export interface Dataset {
+  repos: Repo[];
+  /** repo id -> its questions. Repos without a question file are absent. */
+  questions: Map<string, Question[]>;
+}
+
+export class DatasetError extends Error {
+  constructor(readonly issues: string[]) {
+    super(`Invalid dataset:\n${issues.map((i) => `  - ${i}`).join("\n")}`);
+  }
+}
 
 export function loadRepos(datasetDir = DATASET_DIR): Repo[] {
   const raw = parse(readFileSync(join(datasetDir, "repos.yaml"), "utf8"));
   return z.object({ repos: z.array(RepoSchema) }).parse(raw).repos;
 }
 
-export function loadQuestionFiles(datasetDir = DATASET_DIR): { file: string; data: unknown }[] {
+/**
+ * Loads and validates everything, collecting all issues instead of stopping
+ * at the first one. Structural rules live here (not in check-dataset) because
+ * the eval harness relies on them too: known repo ids, unique question ids,
+ * one question file per repo.
+ */
+export function validateDataset(datasetDir = DATASET_DIR): { dataset: Dataset; issues: string[] } {
+  const issues: string[] = [];
+  const repos = loadRepos(datasetDir);
+  const repoIds = new Set(repos.map((r) => r.id));
+  if (repoIds.size !== repos.length) issues.push("repos.yaml: duplicate repo ids");
+
+  const questions = new Map<string, Question[]>();
   const dir = join(datasetDir, "questions");
-  return readdirSync(dir)
-    .filter((f) => /\.ya?ml$/.test(f) && !f.startsWith("_"))
-    .map((f) => ({ file: join(dir, f), data: parse(readFileSync(join(dir, f), "utf8")) }));
+  const files = readdirSync(dir).filter((f) => /\.ya?ml$/.test(f) && !f.startsWith("_"));
+
+  for (const name of files) {
+    const file = join(dir, name);
+    const parsed = QuestionFileSchema.safeParse(parse(readFileSync(file, "utf8")));
+    if (!parsed.success) {
+      for (const issue of parsed.error.issues) issues.push(`${file}: ${issue.path.join(".")}: ${issue.message}`);
+      continue;
+    }
+    const { repo, questions: qs } = parsed.data;
+    if (!repoIds.has(repo)) issues.push(`${file}: unknown repo "${repo}"`);
+    if (questions.has(repo)) issues.push(`${file}: second question file for "${repo}"`);
+
+    const ids = new Set<string>();
+    for (const q of qs) {
+      if (ids.has(q.id)) issues.push(`${file}: duplicate question id "${q.id}"`);
+      ids.add(q.id);
+    }
+    questions.set(repo, qs);
+  }
+  return { dataset: { repos, questions }, issues };
+}
+
+/** For the eval harness: typed dataset or a DatasetError listing every problem. */
+export function loadDataset(datasetDir = DATASET_DIR): Dataset {
+  const { dataset, issues } = validateDataset(datasetDir);
+  if (issues.length) throw new DatasetError(issues);
+  return dataset;
 }

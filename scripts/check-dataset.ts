@@ -1,67 +1,44 @@
 /**
- * Validates the dataset: schema, unique ids, known repos, and that every
- * `evidence` path exists in the pinned clone (run `pnpm repos:fetch` first).
+ * Validates the dataset: schema and structure (shared with the eval harness
+ * via validateDataset), plus checks that need the clones: every `evidence`
+ * path exists at the pinned commit (run `pnpm repos:fetch` first).
  * Usage: pnpm dataset:check
  */
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import {
-  loadQuestionFiles,
-  loadRepos,
-  QuestionFileSchema,
-  REPOS_DIR,
-  type QuestionFile,
-} from "../src/dataset/schema.ts";
+import { REPOS_DIR, validateDataset } from "../src/dataset/schema.ts";
 
 const MIN_QUESTIONS_PER_REPO = 5;
-const errors: string[] = [];
+const { dataset, issues: errors } = validateDataset();
 const warnings: string[] = [];
+const count = (key: "category" | "kind") => {
+  const m = new Map<string, number>();
+  for (const qs of dataset.questions.values()) for (const q of qs) m.set(q[key], (m.get(q[key]) ?? 0) + 1);
+  return [...m].map(([k, n]) => `${k}=${n}`).join(", ") || "-";
+};
 
-const repos = loadRepos();
-const repoIds = new Set(repos.map((r) => r.id));
-if (repoIds.size !== repos.length) errors.push("repos.yaml: duplicate repo ids");
-
-const byRepo = new Map<string, QuestionFile>();
-const categoryCounts = new Map<string, number>();
-
-for (const { file, data } of loadQuestionFiles()) {
-  const parsed = QuestionFileSchema.safeParse(data);
-  if (!parsed.success) {
-    for (const issue of parsed.error.issues) {
-      errors.push(`${file}: ${issue.path.join(".")}: ${issue.message}`);
-    }
+for (const [repo, qs] of dataset.questions) {
+  const clone = join(REPOS_DIR, repo);
+  if (!existsSync(clone)) {
+    warnings.push(`${repo}: not cloned, evidence paths not checked`);
     continue;
   }
-  const qf = parsed.data;
-  if (!repoIds.has(qf.repo)) errors.push(`${file}: unknown repo "${qf.repo}"`);
-  if (byRepo.has(qf.repo)) errors.push(`${file}: second question file for "${qf.repo}"`);
-  byRepo.set(qf.repo, qf);
-
-  const ids = new Set<string>();
-  const clone = join(REPOS_DIR, qf.repo);
-  const cloned = existsSync(clone);
-  if (!cloned) warnings.push(`${qf.repo}: not cloned, evidence paths not checked`);
-
-  for (const q of qf.questions) {
-    if (ids.has(q.id)) errors.push(`${file}: duplicate question id "${q.id}"`);
-    ids.add(q.id);
-    categoryCounts.set(q.category, (categoryCounts.get(q.category) ?? 0) + 1);
-    if (cloned) {
-      for (const p of q.evidence) {
-        if (!existsSync(join(clone, p))) errors.push(`${file}: ${q.id}: evidence path not found: ${p}`);
-      }
+  for (const q of qs) {
+    for (const p of q.evidence) {
+      if (!existsSync(join(clone, p))) errors.push(`${repo}: ${q.id}: evidence path not found: ${p}`);
     }
   }
 }
 
-for (const repo of repos) {
-  const n = byRepo.get(repo.id)?.questions.length ?? 0;
+for (const repo of dataset.repos) {
+  const n = dataset.questions.get(repo.id)?.length ?? 0;
   if (n < MIN_QUESTIONS_PER_REPO) warnings.push(`${repo.id}: ${n} questions (target ${MIN_QUESTIONS_PER_REPO}-8)`);
 }
 
-const total = [...byRepo.values()].reduce((s, qf) => s + qf.questions.length, 0);
-console.log(`Repos: ${repos.length}, question files: ${byRepo.size}, questions: ${total}`);
-console.log(`By category: ${[...categoryCounts].map(([c, n]) => `${c}=${n}`).join(", ") || "-"}`);
+const total = [...dataset.questions.values()].reduce((s, qs) => s + qs.length, 0);
+console.log(`Repos: ${dataset.repos.length}, question files: ${dataset.questions.size}, questions: ${total}`);
+console.log(`By kind: ${count("kind")}`);
+console.log(`By category: ${count("category")}`);
 for (const w of warnings) console.warn(`warn  ${w}`);
 for (const e of errors) console.error(`error ${e}`);
 process.exit(errors.length ? 1 : 0);

@@ -43,6 +43,8 @@ export interface RunRecord {
 export interface RunInput {
   generator: Generator;
   repoRoot: string;
+  /** Dataset repo id. The eval harness must pass it; the CLI falls back to the folder name. */
+  repoId?: string;
   model: string;
   llm: LLM;
 }
@@ -71,7 +73,7 @@ export function sumCalls(calls: CompletionResult[]): RunTotals {
   };
 }
 
-export async function runGeneration({ generator, repoRoot, model, llm }: RunInput): Promise<RunRecord> {
+export async function runGeneration({ generator, repoRoot, repoId, model, llm }: RunInput): Promise<RunRecord> {
   const root = resolve(repoRoot);
   const repoCommit = git(root, "rev-parse", "HEAD");
   // Only tracked files: an ONBOARDING.md written by an earlier run doesn't count.
@@ -83,7 +85,7 @@ export async function runGeneration({ generator, repoRoot, model, llm }: RunInpu
   return {
     generator: generator.id,
     model,
-    repo: basename(root),
+    repo: repoId ?? basename(root),
     repoCommit,
     repoDirty,
     createdAt,
