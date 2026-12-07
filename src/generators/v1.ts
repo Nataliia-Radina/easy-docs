@@ -1,5 +1,4 @@
 import { collectContext, type RepoContext } from "../context/collect.ts";
-import { complete } from "../llm/client.ts";
 import { REQUIRED_SECTIONS } from "../sections.ts";
 import type { Generator, PromptPair } from "./types.ts";
 
@@ -46,12 +45,14 @@ export const v1: Generator = {
   description: "Baseline: file tree + root config files, single request",
   async generate(repoRoot, opts) {
     const ctx = collectContext(repoRoot);
-    const prompts = [buildPrompt(ctx)];
-    const base = { prompts, contextChars: ctx.totalChars };
-
-    if (opts.dryRun) return { ...base, markdown: null, calls: [] };
-
-    const call = await complete({ model: opts.model, ...prompts[0]! });
-    return { ...base, markdown: call.text, calls: [call] };
+    const prompt = buildPrompt(ctx);
+    const call = await opts.llm({ model: opts.model, ...prompt });
+    return {
+      markdown: call.text,
+      calls: [call],
+      prompts: [prompt],
+      contextFiles: ctx.keyFiles.map((f) => f.path),
+      contextChars: ctx.totalChars,
+    };
   },
 };

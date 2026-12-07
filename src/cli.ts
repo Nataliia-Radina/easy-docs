@@ -3,7 +3,8 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { getGenerator, GENERATORS } from "./generators/index.ts";
-import { DEFAULT_MODEL } from "./llm/client.ts";
+import { complete, DEFAULT_MODEL } from "./llm/client.ts";
+import { dryRunLLM } from "./llm/dry-run.ts";
 
 const HELP = `Usage: easy-docs <repo-path> [options]
 
@@ -39,23 +40,25 @@ async function main() {
 
   const repoRoot = resolve(repoArg);
   const generator = getGenerator(values.generator);
+  const dryRun = values["dry-run"];
   const result = await generator.generate(repoRoot, {
     model: values.model,
-    dryRun: values["dry-run"],
+    llm: dryRun ? dryRunLLM : complete,
   });
 
-  if (values["dry-run"]) {
+  if (dryRun) {
     for (const p of result.prompts) {
       console.log(`--- system ---\n${p.system}\n\n--- prompt ---\n${p.prompt}\n`);
     }
     // ~4 chars per token is a rough estimate for English/code.
     console.error(
-      `[dry-run] ${generator.id}: context ${result.contextChars} chars, ~${Math.round(result.contextChars / 4)} tokens`,
+      `[dry-run] ${generator.id}: ${result.calls.length} call(s), files: ${result.contextFiles.join(", ") || "-"}\n` +
+        `[dry-run] context ${result.contextChars} chars, ~${Math.round(result.contextChars / 4)} tokens`,
     );
     return;
   }
 
-  const markdown = result.markdown ?? "";
+  const { markdown } = result;
   const outPath = resolve(values.out ?? join(repoRoot, "ONBOARDING.md"));
   writeFileSync(outPath, markdown);
 
@@ -80,6 +83,7 @@ async function main() {
         model: values.model,
         repo: basename(repoRoot),
         createdAt: new Date().toISOString(),
+        contextFiles: result.contextFiles,
         contextChars: result.contextChars,
         ...totals,
         calls: result.calls.map(({ text: _text, ...rest }) => rest),

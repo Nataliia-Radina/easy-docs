@@ -1,9 +1,15 @@
-import type { CompletionResult } from "../llm/client.ts";
+import type { CompletionRequest, CompletionResult } from "../llm/client.ts";
+
+/**
+ * How a generator talks to the model. Injected from outside so that:
+ *  - dry-run is a stub, not an `if` inside every generator
+ *  - tests can use a fake model and check multi-step logic for free
+ */
+export type LLM = (req: CompletionRequest) => Promise<CompletionResult>;
 
 export interface GenerateOptions {
   model: string;
-  /** Build prompts but do not call the API. */
-  dryRun?: boolean;
+  llm: LLM;
 }
 
 export interface PromptPair {
@@ -12,12 +18,13 @@ export interface PromptPair {
 }
 
 export interface GenerationResult {
-  /** null in dry-run mode */
-  markdown: string | null;
+  markdown: string;
   /** Every LLM call made. Multi-step versions (v3) will have several. */
   calls: CompletionResult[];
-  /** Prompts that were (or would be) sent; useful for debugging and dry-run. */
+  /** Prompts that were sent; for debugging and dry-run. */
   prompts: PromptPair[];
+  /** Files whose content went into the context (the tree is always included). */
+  contextFiles: string[];
   contextChars: number;
 }
 
