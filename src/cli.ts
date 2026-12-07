@@ -61,6 +61,7 @@ async function main() {
     // ~4 chars per token is a rough estimate for English/code.
     console.error(
       `[dry-run] ${generator.id}: ${result.calls.length} call(s), files: ${result.contextFiles.join(", ") || "-"}\n` +
+        (result.droppedFiles.length ? `[dry-run] dropped (budget): ${result.droppedFiles.join(", ")}\n` : "") +
         `[dry-run] promptHash ${promptHash}\n` +
         `[dry-run] context ${result.contextChars} chars, ~${Math.round(result.contextChars / 4)} tokens`,
     );
@@ -94,6 +95,7 @@ async function main() {
         createdAt: new Date().toISOString(),
         promptHash,
         contextFiles: result.contextFiles,
+        droppedFiles: result.droppedFiles,
         contextChars: result.contextChars,
         ...totals,
         calls: result.calls.map(({ text: _text, ...rest }) => rest),

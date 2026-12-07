@@ -3,9 +3,12 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 
 /**
- * v1 context: file tree + a fixed set of root-level "key files".
- * Intentionally naive: no ranking, no reading of source code.
- * Smarter selection is experiment v2.
+ * Context = what the model knows about the repo.
+ *
+ * Mechanics (shared by all generators):  listFiles, renderTree, readWithBudget
+ * Policy (one per generator):            FileSelector
+ *
+ * A new experiment usually means a new FileSelector, not a new collector.
  */
 
 export interface KeyFile {
@@ -20,39 +23,34 @@ export interface RepoContext {
   tree: string;
   treeTruncated: boolean;
   keyFiles: KeyFile[];
+  /** Selected files that did not fit into the budget. */
+  droppedFiles: string[];
   /** Total characters of everything that goes into the prompt. */
   totalChars: number;
 }
 
-export interface CollectOptions {
-  maxTreeEntries?: number;
-  maxFileChars?: number;
-  maxTotalChars?: number;
+export interface ContextLimits {
+  maxTreeEntries: number;
+  maxFileChars: number;
+  maxTotalChars: number;
 }
+
+/**
+ * Picks which files to read, from all tracked files.
+ * Returns them in priority order: when the budget runs out, the tail is dropped.
+ */
+export type FileSelector = (files: string[]) => string[];
+
+// ---------------------------------------------------------------------------
+// Mechanics
+// ---------------------------------------------------------------------------
 
 const IGNORED_DIRS = new Set([
   ".git", "node_modules", "dist", "build", "out", "coverage",
   ".next", ".nuxt", ".output", ".turbo", ".cache", "vendor", ".idea", ".vscode",
 ]);
 
-// Root-level files that usually tell you how a project runs.
-const KEY_FILE_PATTERNS: RegExp[] = [
-  /^readme(\.[a-z]+)?$/i,
-  /^contributing(\.[a-z]+)?$/i,
-  /^package\.json$/,
-  /^pnpm-workspace\.yaml$/,
-  /^(turbo|nx|lerna)\.json$/,
-  /^tsconfig(\..+)?\.json$/,
-  /^(vite|vitest|vue|nuxt|next|webpack|rollup|jest|playwright)\.config\.[cm]?[jt]s$/,
-  /^dockerfile$/i,
-  /^docker-compose(\..+)?\.ya?ml$/,
-  /^compose\.ya?ml$/,
-  /^\.env\.(example|sample|template)$/,
-  /^makefile$/i,
-  /^\.nvmrc$/,
-  /^\.node-version$/,
-];
-
+/** Tracked files via git (respects .gitignore), or a manual walk without git. */
 export function listFiles(root: string): string[] {
   if (existsSync(join(root, ".git"))) {
     try {
@@ -79,7 +77,7 @@ export function listFiles(root: string): string[] {
   return result.sort();
 }
 
-/** Indented tree, e.g. "src/\n  cli.ts". Capped by number of entries. */
+/** Indented tree, e.g. "src/\n  cli.ts". Depth-first, capped by number of lines. */
 export function renderTree(files: string[], maxEntries: number): { tree: string; truncated: boolean } {
   const lines: string[] = [];
   const seenDirs = new Set<string>();
@@ -104,38 +102,82 @@ export function renderTree(files: string[], maxEntries: number): { tree: string;
   return { tree: lines.join("\n"), truncated };
 }
 
-export function collectContext(root: string, opts: CollectOptions = {}): RepoContext {
-  const maxTreeEntries = opts.maxTreeEntries ?? 400;
-  const maxFileChars = opts.maxFileChars ?? 8_000;
-  const maxTotalChars = opts.maxTotalChars ?? 120_000;
-
-  if (!existsSync(root) || !statSync(root).isDirectory()) {
-    throw new Error(`Not a directory: ${root}`);
-  }
-
-  const files = listFiles(root);
-  const { tree, truncated: treeTruncated } = renderTree(files, maxTreeEntries);
-
-  let totalChars = tree.length;
+/**
+ * Reads files in the given order until the budget is spent.
+ * `usedChars` is what the rest of the prompt (the tree) already takes.
+ * Unreadable files are skipped; files that don't fit go to `dropped`.
+ */
+export function readWithBudget(
+  root: string,
+  paths: string[],
+  limits: Pick<ContextLimits, "maxFileChars" | "maxTotalChars">,
+  usedChars: number,
+): { keyFiles: KeyFile[]; dropped: string[]; totalChars: number } {
   const keyFiles: KeyFile[] = [];
-  const rootFiles = files.filter((f) => !f.includes("/"));
+  let totalChars = usedChars;
 
-  for (const path of rootFiles) {
-    if (!KEY_FILE_PATTERNS.some((re) => re.test(path))) continue;
+  for (let i = 0; i < paths.length; i++) {
+    const path = paths[i]!;
+    const budget = Math.min(limits.maxFileChars, limits.maxTotalChars - totalChars);
+    if (budget <= 0) {
+      return { keyFiles, dropped: paths.slice(i), totalChars };
+    }
     let content: string;
     try {
       content = readFileSync(join(root, path), "utf8");
     } catch {
       continue;
     }
-    const budget = Math.min(maxFileChars, maxTotalChars - totalChars);
-    if (budget <= 0) break;
     const truncated = content.length > budget;
     if (truncated) content = content.slice(0, budget);
     keyFiles.push({ path, content, truncated });
     totalChars += content.length;
   }
+  return { keyFiles, dropped: [], totalChars };
+}
+
+export function collectContext(
+  root: string,
+  selector: FileSelector,
+  limits: ContextLimits,
+): RepoContext {
+  if (!existsSync(root) || !statSync(root).isDirectory()) {
+    throw new Error(`Not a directory: ${root}`);
+  }
+
+  const files = listFiles(root);
+  const { tree, truncated: treeTruncated } = renderTree(files, limits.maxTreeEntries);
+  const { keyFiles, dropped, totalChars } = readWithBudget(root, selector(files), limits, tree.length);
 
   const repoName = root.replace(/[/\\]+$/, "").split(/[/\\]/).pop() ?? "repo";
-  return { repoName, files, tree, treeTruncated, keyFiles, totalChars };
+  return { repoName, files, tree, treeTruncated, keyFiles, droppedFiles: dropped, totalChars };
 }
+
+// ---------------------------------------------------------------------------
+// Policies
+// ---------------------------------------------------------------------------
+
+// Root-level files that usually tell you how a project runs.
+const ROOT_KEY_FILE_PATTERNS: RegExp[] = [
+  /^readme(\.[a-z]+)?$/i,
+  /^contributing(\.[a-z]+)?$/i,
+  /^package\.json$/,
+  /^pnpm-workspace\.yaml$/,
+  /^(turbo|nx|lerna)\.json$/,
+  /^tsconfig(\..+)?\.json$/,
+  /^(vite|vitest|vue|nuxt|next|webpack|rollup|jest|playwright)\.config\.[cm]?[jt]s$/,
+  /^dockerfile$/i,
+  /^docker-compose(\..+)?\.ya?ml$/,
+  /^compose\.ya?ml$/,
+  /^\.env\.(example|sample|template)$/,
+  /^makefile$/i,
+  /^\.nvmrc$/,
+  /^\.node-version$/,
+];
+
+/**
+ * v1 policy: root-level config/docs files only, in alphabetical order
+ * (uppercase sorts first). Priority is accidental, kept as-is for the baseline.
+ */
+export const selectRootKeyFiles: FileSelector = (files) =>
+  files.filter((f) => !f.includes("/") && ROOT_KEY_FILE_PATTERNS.some((re) => re.test(f)));

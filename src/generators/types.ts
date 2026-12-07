@@ -25,6 +25,8 @@ export interface GenerationResult {
   prompts: PromptPair[];
   /** Files whose content went into the context (the tree is always included). */
   contextFiles: string[];
+  /** Selected files that did not fit into the context budget. */
+  droppedFiles: string[];
   contextChars: number;
 }
 
