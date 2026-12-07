@@ -13,7 +13,7 @@ generator is backed by numbers.
 
 ```bash
 pnpm install
-export ANTHROPIC_API_KEY=...
+cp .env.example .env                  # then put your ANTHROPIC_API_KEY in .env
 
 pnpm gen path/to/repo                 # writes path/to/repo/ONBOARDING.md
 pnpm gen path/to/repo --dry-run       # prints the prompt and its size, no API call

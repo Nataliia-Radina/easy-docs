@@ -1,5 +1,5 @@
 #!/usr/bin/env -S npx tsx
-import { writeFileSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { getGenerator, GENERATORS } from "./generators/index.ts";
@@ -22,6 +22,9 @@ Options:
 `;
 
 async function main() {
+  // ANTHROPIC_API_KEY from .env (gitignored). A key already in the environment wins.
+  if (existsSync(".env")) process.loadEnvFile(".env");
+
   const { values, positionals } = parseArgs({
     allowPositionals: true,
     options: {
