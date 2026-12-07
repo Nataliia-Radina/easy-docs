@@ -1,4 +1,5 @@
 #!/usr/bin/env -S npx tsx
+import { createHash } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
@@ -46,6 +47,13 @@ async function main() {
     llm: dryRun ? dryRunLLM : complete,
   });
 
+  // Same generator + same pinned repo must give the same hash.
+  // A different hash means the generator itself changed: old runs are not comparable.
+  const promptHash = createHash("sha256")
+    .update(JSON.stringify(result.prompts))
+    .digest("hex")
+    .slice(0, 12);
+
   if (dryRun) {
     for (const p of result.prompts) {
       console.log(`--- system ---\n${p.system}\n\n--- prompt ---\n${p.prompt}\n`);
@@ -53,6 +61,7 @@ async function main() {
     // ~4 chars per token is a rough estimate for English/code.
     console.error(
       `[dry-run] ${generator.id}: ${result.calls.length} call(s), files: ${result.contextFiles.join(", ") || "-"}\n` +
+        `[dry-run] promptHash ${promptHash}\n` +
         `[dry-run] context ${result.contextChars} chars, ~${Math.round(result.contextChars / 4)} tokens`,
     );
     return;
@@ -83,6 +92,7 @@ async function main() {
         model: values.model,
         repo: basename(repoRoot),
         createdAt: new Date().toISOString(),
+        promptHash,
         contextFiles: result.contextFiles,
         contextChars: result.contextChars,
         ...totals,
