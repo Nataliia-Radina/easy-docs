@@ -1,8 +1,13 @@
 /**
  * Required ONBOARDING.md sections. Single source of truth for:
- *  - the generator prompt (what to write)
+ *  - the generator prompt (heading + mustAnswer go into it verbatim)
  *  - deterministic evals (is every section present?)
- * Keep in sync with docs/onboarding-checklist.md, which explains the "why".
+ * docs/onboarding-checklist.md explains why each section exists and how it is checked.
+ *
+ * FREEZE POINT: this is part of every generator's prompt. Edit freely until the
+ * first real (non dry-run) eval run. After that, any edit changes all generators
+ * (promptHash will differ) and means re-running every version, or the results
+ * table compares different specs.
  */
 export interface SectionSpec {
   id: string;
@@ -20,7 +25,8 @@ export const REQUIRED_SECTIONS: SectionSpec[] = [
   {
     id: "quickstart",
     heading: "Getting started",
-    mustAnswer: "Prerequisites (runtime versions, package manager, services), install, run in dev mode, run tests, build.",
+    mustAnswer:
+      "Prerequisites (runtime versions, package manager, services), then each of: install, run locally, run tests, build. Skip any step the project doesn't have.",
   },
   {
     id: "architecture",

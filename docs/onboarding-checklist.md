@@ -1,20 +1,22 @@
 # What makes a good ONBOARDING.md
 
 > Draft. This is the core expertise of the project: edit it until it matches
-> what *you* needed on your worst onboarding. The machine-readable list lives in
-> `src/sections.ts`; keep both in sync.
+> what *you* needed on your worst onboarding.
+>
+> **What** each section must answer lives only in [`src/sections.ts`](../src/sections.ts)
+> (it goes into the prompt verbatim). This file is the **why** and **how it is checked**.
 
 The reader: an experienced developer who has never seen this repo and wants to
 ship a small change within 1-3 days.
 
-| Section | Must answer | Why it matters | How it is checked |
-| --- | --- | --- | --- |
-| What this project is | What it does, for whom, what kind of project | Frames everything else | Section present; judge: overview questions |
-| Getting started | Prerequisites, install, dev run, tests, build | #1 reason onboarding stalls | Every command exists in `scripts` / Makefile; dataset `run`/`test`/`build`/`setup` questions |
-| Architecture | Main parts and how requests/data flow | Prevents "where does this happen?" hunting | Judge: `architecture` questions |
-| Key folders | What lives where, which folders matter first | Big trees are noise without a map | Every mentioned path exists in the repo; `structure` questions |
-| Where to start | First file to read, a small first change | Turns reading into doing | Section present; mentioned paths exist |
-| Gotchas | Env vars, version pins, generated code, slow/flaky steps | The knowledge that usually lives in people's heads | `gotcha`/`config` questions |
+| Section | Why it matters | How it is checked |
+| --- | --- | --- |
+| What this project is | Frames everything else | Section present; judge: overview questions |
+| Getting started | #1 reason onboarding stalls | Every command exists in `scripts` / Makefile; dataset `run`/`test`/`build`/`setup` questions |
+| Architecture | Prevents "where does this happen?" hunting | Judge: `architecture` questions |
+| Key folders | Big trees are noise without a map | Every mentioned path exists in the repo; `structure` questions |
+| Where to start | Turns reading into doing | Section present; mentioned paths exist |
+| Gotchas | The knowledge that usually lives in people's heads | `gotcha`/`config` questions |
 
 ## Anti-patterns (should lower the score)
 
