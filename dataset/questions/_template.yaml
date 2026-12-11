@@ -1,0 +1,59 @@
+# Template. Copy to <repo-id>.yaml (files starting with "_" are ignored).
+#
+# Rules for a good question:
+#  - answerable from the repo at the pinned commit (evidence = where you checked)
+#  - the answer is short and checkable: a command, a path, a fact. Not an essay.
+#  - asks what a newcomer needs on day 1-3, not trivia
+#  - aim for 5-8 per repo, mixing categories:
+#    run | test | build | setup | structure | architecture | config | gotcha
+#
+# kind:
+#  - exact: one right string (command, path). Checked by string match against
+#           answer + acceptable, no LLM judge. List every variant in `acceptable`.
+#  - free:  needs understanding. Checked by the LLM judge.
+#
+# Add 1-2 "absent" questions per repo: ask about something the project does NOT
+# have (Docker, a dev server, env vars). They catch invented facts, which normal
+# questions don't. Answer with what's true ("none: ..."), evidence = where you checked.
+#
+# Example below is real and checked against ky @ 3541888.
+
+repo: ky
+questions:
+  - id: test
+    kind: exact
+    category: test
+    question: How do I run the test suite?
+    answer: npm test
+    acceptable: ["npm run test"]
+    evidence: [package.json]
+
+  - id: test-gotcha
+    kind: free
+    category: gotcha
+    question: What else does the test command do besides running tests?
+    answer: Runs the xo linter, builds the package and type-checks tests (tsc) before running ava
+    evidence: [package.json, tsconfig.test.json]
+
+  - id: entry
+    kind: exact
+    category: structure
+    question: Where is the library entry point in the source code?
+    answer: source/index.ts
+    evidence: [source/index.ts]
+
+  - id: build-out
+    kind: exact
+    category: build
+    question: Where does the build output go?
+    answer: distribution/
+    acceptable: ["distribution"]
+    evidence: [package.json, tsconfig.dist.json]
+
+  # "absent" question: there is no Docker setup and no dev server in ky
+  - id: docker
+    kind: free
+    category: setup
+    question: How do I start the project with Docker?
+    answer: "None: the project has no Dockerfile or docker-compose; it is a library, there is nothing to start"
+    evidence: [package.json]

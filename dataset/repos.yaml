@@ -1,0 +1,35 @@
+# Evaluation repositories. Goal: 10-15, different types.
+# `ref` pins the commit: reference answers are only valid for that commit.
+# Commits below are HEAD as of 2026-12-04.
+#
+# Starters below are suggestions, replace freely. Still missing:
+#   - a second Vue app (ideally Vue 3 + Vite + Pinia)
+#   - an abandoned project without README (type: legacy)
+#   - something non-JS? (then "scripts exist" check needs a Makefile/pyproject variant)
+
+repos:
+  - id: vue-realworld
+    url: https://github.com/gothinkster/vue-realworld-example-app
+    ref: d461064469586211b0d9c87457e47093e8e6116e
+    type: vue-app
+
+  - id: node-express-realworld
+    url: https://github.com/gothinkster/node-express-realworld-example-app
+    ref: 30b68e1e881462b2f4164ea09ab4c4f5699c7b0b
+    type: node-api
+
+  - id: node-express-boilerplate
+    url: https://github.com/hagopj13/node-express-boilerplate
+    ref: 179ae84efec61b14206d0305d941daed6c6d07f9
+    type: node-api
+
+  - id: vue-core
+    url: https://github.com/vuejs/core
+    ref: ad81e5497830228a152df858a5b0516a2e7fc42b
+    type: monorepo
+    notes: big pnpm monorepo, stress test for context size
+
+  - id: ky
+    url: https://github.com/sindresorhus/ky
+    ref: 3541888878c4d303a8bc2ad61815f4e048f55a5d
+    type: library
